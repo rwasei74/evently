@@ -26,4 +26,9 @@ class AppConfigProvider extends ChangeNotifier {
     _locale = Locale(languageCode);
     notifyListeners();
   }
+
+  void toggleLanguage() {
+    _locale = isArabic ? const Locale('en') : const Locale('ar');
+    notifyListeners();
+  }
 }
