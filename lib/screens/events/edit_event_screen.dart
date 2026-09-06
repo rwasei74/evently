@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
+import '../../core/providers/events_provider.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_strings.dart';
@@ -32,7 +34,6 @@ class _EditEventScreenState extends State<EditEventScreen> {
   TimeOfDay? _selectedTime;
   String? _dateString;
   String? _timeString;
-  bool _isLoading = false;
   EventModel? _targetEvent;
 
   final List<EventCategoryData> _categories = const [
@@ -75,14 +76,13 @@ class _EditEventScreenState extends State<EditEventScreen> {
       final args = ModalRoute.of(context)?.settings.arguments;
       _targetEvent = widget.event ?? (args is EventModel ? args : null);
 
-      final initialTitle = _targetEvent?.title ?? 'Reading book club';
-      final initialDesc = _targetEvent?.description ??
-          'Lorem ipsum dolor sit amet consectetur. Vulputate eleifend suscipit eget neque senectus a. Nulla at non malesuada odio duis lectus amet nisi sit. Risus hac enim maecenas auctor et. At cras massa diam porta facilisi lacus purus. Iaculis eget quis ut amet. Sit ac malesuada nisi quis feugiat.';
+      final initialTitle = _targetEvent?.title ?? '';
+      final initialDesc = _targetEvent?.description ?? '';
 
       _titleController = TextEditingController(text: initialTitle);
       _descriptionController = TextEditingController(text: initialDesc);
-      _dateString = _targetEvent?.date ?? 'Jan 30, 2026';
-      _timeString = _targetEvent?.time ?? '11:22 PM';
+      _dateString = _targetEvent?.date;
+      _timeString = _targetEvent?.time;
 
       final catKey = _targetEvent?.categoryKey.toLowerCase() ?? 'bookclub';
       final foundIdx = _categories.indexWhere(
@@ -128,49 +128,59 @@ class _EditEventScreenState extends State<EditEventScreen> {
     }
   }
 
-  void _onUpdateEvent(String lang) {
-    if (_formKey.currentState?.validate() ?? false) {
-      setState(() {
-        _isLoading = true;
-      });
+  Future<void> _onUpdateEvent(String lang) async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-      final selectedCategory = _categories[_selectedCategoryIndex];
+    final userId =
+        Provider.of<AuthProvider>(context, listen: false).firebaseUser?.uid;
+    if (userId == null || _targetEvent == null) return;
 
-      final updated = EventModel(
-        id: _targetEvent?.id ?? '1',
-        title: _titleController.text.trim(),
-        categoryKey: selectedCategory.key,
-        date: _dateString ?? 'Jan 30, 2026',
-        time: _timeString ?? '11:22 PM',
-        description: _descriptionController.text.trim(),
-        imageLight: selectedCategory.imageLight,
-        imageDark: selectedCategory.imageDark,
-        isFavorite: _targetEvent?.isFavorite ?? false,
+    final selectedCategory = _categories[_selectedCategoryIndex];
+    final updated = _targetEvent!.copyWith(
+      title: _titleController.text.trim(),
+      categoryKey: selectedCategory.key,
+      date: _dateString ?? _targetEvent!.date,
+      time: _timeString ?? _targetEvent!.time,
+      description: _descriptionController.text.trim(),
+      imageLight: selectedCategory.imageLight,
+      imageDark: selectedCategory.imageDark,
+    );
+
+    final eventsProvider =
+        Provider.of<EventsProvider>(context, listen: false);
+    final success = await eventsProvider.updateEvent(
+      userId: userId,
+      event: updated,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            lang == 'ar'
+                ? 'تم تحديث الفعالية بنجاح'
+                : 'Event updated successfully',
+          ),
+          backgroundColor: Colors.green,
+        ),
       );
-
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                lang == 'ar'
-                    ? 'تم تحديث الفعالية بنجاح'
-                    : 'Event updated successfully',
-              ),
-            ),
-          );
-          Navigator.pop(context, updated);
-        }
-      });
+      Navigator.pop(context, updated);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(eventsProvider.errorMessage ?? 'حدث خطأ'),
+          backgroundColor: AppColors.lightRed,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final configProvider = Provider.of<AppConfigProvider>(context);
+    final eventsProvider = Provider.of<EventsProvider>(context);
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
 
@@ -198,7 +208,6 @@ class _EditEventScreenState extends State<EditEventScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Back Button
                     InkWell(
                       onTap: () => Navigator.pop(context),
                       borderRadius: BorderRadius.circular(10),
@@ -216,8 +225,6 @@ class _EditEventScreenState extends State<EditEventScreen> {
                         ),
                       ),
                     ),
-
-                    // Centered Title
                     Text(
                       AppStrings.get('editEvent', lang),
                       style: GoogleFonts.poppins(
@@ -226,8 +233,6 @@ class _EditEventScreenState extends State<EditEventScreen> {
                         color: titleColor,
                       ),
                     ),
-
-                    // Spacer
                     const SizedBox(width: 38, height: 38),
                   ],
                 ),
@@ -480,7 +485,7 @@ class _EditEventScreenState extends State<EditEventScreen> {
                 CustomButton(
                   text: AppStrings.get('updateEvent', lang),
                   onPressed: () => _onUpdateEvent(lang),
-                  isLoading: _isLoading,
+                  isLoading: eventsProvider.isLoading,
                   height: 54,
                   borderRadius: 16,
                   backgroundColor: primaryColor,

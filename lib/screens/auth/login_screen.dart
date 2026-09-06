@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_routes.dart';
@@ -21,7 +22,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isPasswordObscured = true;
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -30,24 +30,31 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _onLogin() {
-    if (_formKey.currentState?.validate() ?? false) {
-      setState(() {
-        _isLoading = true;
-      });
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-          Navigator.pushReplacementNamed(context, AppRoutes.home);
-        }
-      });
+  Future<void> _onLogin() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final success = await authProvider.login(
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushReplacementNamed(context, AppRoutes.home);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authProvider.errorMessage ?? 'حدث خطأ'),
+          backgroundColor: AppColors.lightRed,
+        ),
+      );
     }
   }
 
   void _onGoogleLogin() {
-    // Handle Google login action
+    // TODO: Google Sign-In (يحتاج إضافة google_sign_in package)
   }
 
   void _onForgotPassword() {
@@ -61,6 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final configProvider = Provider.of<AppConfigProvider>(context);
+    final authProvider = Provider.of<AuthProvider>(context);
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
 
@@ -212,7 +220,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   CustomButton(
                     text: AppStrings.get('login', lang),
                     onPressed: _onLogin,
-                    isLoading: _isLoading,
+                    isLoading: authProvider.isLoading,
                     height: 54,
                     borderRadius: 16,
                     backgroundColor: primaryColor,

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/utils/app_assets.dart';
 
 class EventModel {
@@ -16,66 +17,96 @@ class EventModel {
     required this.title,
     required this.categoryKey,
     required this.date,
-    this.time = '12:12 PM',
-    this.description =
-        'Lorem ipsum dolor sit amet consectetur. Vulputate eleifend suscipit eget neque senectus a. Nulla at non malesuada odio duis lectus amet nisi sit. Risus hac enim maecenas auctor et. At cras massa diam porta facilisi lacus purus. Iaculis eget quis ut amet. Sit ac malesuada nisi quis feugiat.',
+    this.time = '12:00 PM',
+    this.description = '',
     required this.imageLight,
     required this.imageDark,
     this.isFavorite = false,
   });
 
-  static List<EventModel> getSampleEvents() {
-    return [
-      EventModel(
-        id: '1',
-        title: 'We’re going to play football',
-        categoryKey: 'sport',
-        date: '21 January',
-        time: '12:12 PM',
-        imageLight: AppAssets.sportLight,
-        imageDark: AppAssets.sportDark,
-        isFavorite: true,
-      ),
-      EventModel(
-        id: '2',
-        title: 'This is a Birthday Party',
-        categoryKey: 'birthday',
-        date: '21 Jan',
-        time: '08:00 PM',
-        imageLight: AppAssets.birthdayLight,
-        imageDark: AppAssets.birthdayDark,
-        isFavorite: true,
-      ),
-      EventModel(
-        id: '3',
-        title: 'Meeting for Updating The Development Method',
-        categoryKey: 'meeting',
-        date: '22 Jan',
-        time: '10:30 AM',
-        imageLight: AppAssets.meetingLight,
-        imageDark: AppAssets.meetingDark,
-        isFavorite: false,
-      ),
-      EventModel(
-        id: '4',
-        title: 'Exhibition of Modern & Digital Art',
-        categoryKey: 'exhibition',
-        date: '23 Jan',
-        time: '04:00 PM',
-        imageLight: AppAssets.exhibitionLight,
-        imageDark: AppAssets.exhibitionDark,
-        isFavorite: false,
-      ),
-      EventModel(
-        id: '5',
-        title: 'Reading book club',
-        categoryKey: 'bookClub',
-        date: 'Jan 30, 2026',
-        time: '11:22 PM',
-        imageLight: AppAssets.bookClubLight,
-        imageDark: AppAssets.bookClubDark,
-        isFavorite: false,
-      ),
-    ];
+  /// تحويل من Firestore document إلى EventModel
+  factory EventModel.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    final categoryKey = data['categoryKey'] as String? ?? 'sport';
+
+    return EventModel(
+      id: doc.id,
+      title: data['title'] as String? ?? '',
+      categoryKey: categoryKey,
+      date: data['date'] as String? ?? '',
+      time: data['time'] as String? ?? '12:00 PM',
+      description: data['description'] as String? ?? '',
+      imageLight: _getImageForCategory(categoryKey, isDark: false),
+      imageDark: _getImageForCategory(categoryKey, isDark: true),
+      isFavorite: data['isFavorite'] as bool? ?? false,
+    );
+  }
+
+  /// تحويل من EventModel إلى Map لحفظه في Firestore
+  Map<String, dynamic> toFirestore() {
+    return {
+      'title': title,
+      'categoryKey': categoryKey,
+      'date': date,
+      'time': time,
+      'description': description,
+      'isFavorite': isFavorite,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// تحويل إلى Map لتحديث Firestore (بدون createdAt)
+  Map<String, dynamic> toFirestoreUpdate() {
+    return {
+      'title': title,
+      'categoryKey': categoryKey,
+      'date': date,
+      'time': time,
+      'description': description,
+      'isFavorite': isFavorite,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// ربط الـ categoryKey بالصور المناسبة
+  static String _getImageForCategory(String key, {required bool isDark}) {
+    switch (key) {
+      case 'sport':
+        return isDark ? AppAssets.sportDark : AppAssets.sportLight;
+      case 'birthday':
+        return isDark ? AppAssets.birthdayDark : AppAssets.birthdayLight;
+      case 'meeting':
+        return isDark ? AppAssets.meetingDark : AppAssets.meetingLight;
+      case 'exhibition':
+        return isDark ? AppAssets.exhibitionDark : AppAssets.exhibitionLight;
+      case 'bookClub':
+      default:
+        return isDark ? AppAssets.bookClubDark : AppAssets.bookClubLight;
+    }
+  }
+
+  /// نسخة مُعدَّلة من EventModel
+  EventModel copyWith({
+    String? id,
+    String? title,
+    String? categoryKey,
+    String? date,
+    String? time,
+    String? description,
+    String? imageLight,
+    String? imageDark,
+    bool? isFavorite,
+  }) {
+    return EventModel(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      categoryKey: categoryKey ?? this.categoryKey,
+      date: date ?? this.date,
+      time: time ?? this.time,
+      description: description ?? this.description,
+      imageLight: imageLight ?? this.imageLight,
+      imageDark: imageDark ?? this.imageDark,
+      isFavorite: isFavorite ?? this.isFavorite,
+    );
   }
 }

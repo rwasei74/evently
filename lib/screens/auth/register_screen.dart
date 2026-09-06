@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_routes.dart';
@@ -25,7 +26,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   bool _isPasswordObscured = true;
   bool _isConfirmPasswordObscured = true;
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -36,24 +36,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _onSignUp() {
-    if (_formKey.currentState?.validate() ?? false) {
-      setState(() {
-        _isLoading = true;
-      });
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-          Navigator.pushReplacementNamed(context, AppRoutes.home);
-        }
-      });
+  Future<void> _onSignUp() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final success = await authProvider.register(
+      name: _nameController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushReplacementNamed(context, AppRoutes.home);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authProvider.errorMessage ?? 'حدث خطأ'),
+          backgroundColor: AppColors.lightRed,
+        ),
+      );
     }
   }
 
   void _onGoogleSignUp() {
-    // Handle Google signup action
+    // TODO: Google Sign-In (يحتاج إضافة google_sign_in package)
   }
 
   void _onLogin() {
@@ -67,6 +75,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final configProvider = Provider.of<AppConfigProvider>(context);
+    final authProvider = Provider.of<AuthProvider>(context);
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
 
@@ -251,7 +260,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   CustomButton(
                     text: AppStrings.get('signUp', lang),
                     onPressed: _onSignUp,
-                    isLoading: _isLoading,
+                    isLoading: authProvider.isLoading,
                     height: 54,
                     borderRadius: 16,
                     backgroundColor: primaryColor,

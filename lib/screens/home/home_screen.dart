@@ -1,7 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
+import '../../core/providers/events_provider.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_routes.dart';
@@ -29,7 +32,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedNavIndex = 0;
   String _selectedCategoryKey = 'all';
-  late List<EventModel> _events;
 
   final List<CategoryItem> _categories = const [
     CategoryItem(key: 'all', icon: Icons.grid_view_rounded),
@@ -40,30 +42,26 @@ class _HomeScreenState extends State<HomeScreen> {
     CategoryItem(key: 'meeting', icon: Icons.groups_rounded),
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _events = EventModel.getSampleEvents();
-  }
-
-  List<EventModel> get _filteredEvents {
-    if (_selectedCategoryKey == 'all') {
-      return _events;
-    }
-    return _events
+  List<EventModel> _getFilteredEvents(List<EventModel> events) {
+    if (_selectedCategoryKey == 'all') return events;
+    return events
         .where((e) =>
             e.categoryKey.toLowerCase() == _selectedCategoryKey.toLowerCase())
         .toList();
   }
 
-  List<EventModel> get _favoriteEvents {
-    return _events.where((e) => e.isFavorite).toList();
+  List<EventModel> _getFavoriteEvents(List<EventModel> events) {
+    return events.where((e) => e.isFavorite).toList();
   }
 
-  void _toggleFavorite(EventModel event) {
-    setState(() {
-      event.isFavorite = !event.isFavorite;
-    });
+  void _toggleFavorite(EventModel event, String userId) {
+    final eventsProvider =
+        Provider.of<EventsProvider>(context, listen: false);
+    eventsProvider.toggleFavorite(
+      userId: userId,
+      eventId: event.id,
+      isFavorite: !event.isFavorite,
+    );
   }
 
   void _showLanguageDialog(BuildContext context, String currentLang) {
@@ -190,13 +188,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 elevation: 0,
               ),
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(ctx);
-                Navigator.pushNamedAndRemoveUntil(
-                  context,
-                  AppRoutes.login,
-                  (route) => false,
-                );
+                // تسجيل الخروج الحقيقي من Firebase Auth
+                await Provider.of<AuthProvider>(context, listen: false)
+                    .logout();
+                if (context.mounted) {
+                  Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    AppRoutes.login,
+                    (route) => false,
+                  );
+                }
               },
               child: Text(
                 AppStrings.get('logout', lang),
@@ -209,16 +212,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  bool _dataInjected = false;
+
   @override
   Widget build(BuildContext context) {
     final configProvider = Provider.of<AppConfigProvider>(context);
+    final authProvider = Provider.of<AuthProvider>(context);
+    
+    // --- كود حقن البيانات الصامت (يعمل مرة واحدة فقط وبدون أي أزرار) ---
+    if (!_dataInjected) {
+      _dataInjected = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final userId = authProvider.firebaseUser?.uid;
+        if (userId != null) {
+          final eventsProvider = Provider.of<EventsProvider>(context, listen: false);
+          // نفحص لو الحساب فاضي، نعبي له البيانات فوراً
+          final snapshot = await FirebaseFirestore.instance.collection('users').doc(userId).collection('events').limit(1).get();
+          if (snapshot.docs.isEmpty) {
+            final dummyEvents = [
+              EventModel(id: '', title: 'اجتماع الفريق', categoryKey: 'meeting', date: '12/10/2026', time: '10:00 AM', description: 'اجتماع دوري لمناقشة أداء التطبيق.', imageLight: AppAssets.meetingLight, imageDark: AppAssets.meetingDark, isFavorite: true),
+              EventModel(id: '', title: 'نادي الكتاب', categoryKey: 'bookClub', date: '15/10/2026', time: '04:00 PM', description: 'مناقشة الرواية الجديدة لهذا الشهر.', imageLight: AppAssets.bookClubLight, imageDark: AppAssets.bookClubDark),
+              EventModel(id: '', title: 'مباراة كرة قدم', categoryKey: 'sport', date: '18/10/2026', time: '07:30 PM', description: 'مباراة تحدي مع الأصدقاء في الملعب الخماسي.', imageLight: AppAssets.sportLight, imageDark: AppAssets.sportDark, isFavorite: true),
+              EventModel(id: '', title: 'معرض فني', categoryKey: 'exhibition', date: '20/10/2026', time: '05:00 PM', description: 'زيارة المعرض الفني السنوي للوحات الكلاسيكية.', imageLight: AppAssets.exhibitionLight, imageDark: AppAssets.exhibitionDark),
+              EventModel(id: '', title: 'حفلة عيد ميلاد', categoryKey: 'birthday', date: '25/10/2026', time: '08:00 PM', description: 'حفلة عيد ميلاد صديقي المفضل.', imageLight: AppAssets.birthdayLight, imageDark: AppAssets.birthdayDark),
+            ];
+            for (var ev in dummyEvents) {
+              eventsProvider.addEvent(userId: userId, event: ev);
+            }
+          }
+        }
+      });
+    }
+    // ----------------------------------------------------------------
+
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
+    final userId = authProvider.firebaseUser?.uid ?? '';
+    final userName = authProvider.userModel?.name ?? 'مرحباً';
+    final userEmail = authProvider.userModel?.email ?? '';
 
     final primaryColor =
         isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
-    final navBg =
-        isDark ? AppColors.darkInputs : AppColors.white;
+    final navBg = isDark ? AppColors.darkInputs : AppColors.white;
     final unselectedNavColor =
         isDark ? AppColors.darkSecText : AppColors.lightSecText;
 
@@ -286,12 +321,28 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+      // StreamBuilder يستمع لأيفنتات اليوزر من Firestore بشكل real-time
       body: SafeArea(
-        child: _selectedNavIndex == 0
-            ? _buildHomeTab(context, isDark, lang, primaryColor)
-            : _selectedNavIndex == 1
-                ? _buildFavoriteTab(context, isDark, lang, primaryColor)
-                : _buildProfileTab(context, isDark, lang, primaryColor),
+        child: userId.isEmpty
+            ? const SizedBox()
+            : StreamBuilder<List<EventModel>>(
+                stream: Provider.of<EventsProvider>(context, listen: false)
+                    .getEventsStream(userId),
+                builder: (context, snapshot) {
+                  final events = snapshot.data ?? [];
+                  return _selectedNavIndex == 0
+                      ? _buildHomeTab(
+                          context, isDark, lang, primaryColor,
+                          userName, userId, events)
+                      : _selectedNavIndex == 1
+                          ? _buildFavoriteTab(
+                              context, isDark, lang, primaryColor,
+                              userId, events)
+                          : _buildProfileTab(
+                              context, isDark, lang, primaryColor,
+                              userName, userEmail);
+                },
+              ),
       ),
     );
   }
@@ -341,13 +392,15 @@ class _HomeScreenState extends State<HomeScreen> {
     bool isDark,
     String lang,
     Color primaryColor,
+    String userName,
+    String userId,
+    List<EventModel> events,
   ) {
     final titleColor =
         isDark ? AppColors.white : AppColors.lightMainText;
     final subtitleColor =
         isDark ? AppColors.darkSecText : AppColors.lightSecText;
-
-    final eventsToShow = _filteredEvents;
+    final eventsToShow = _getFilteredEvents(events);
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
@@ -360,7 +413,6 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Welcome text & User name
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -374,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'John Safwat',
+                      userName,
                       style: GoogleFonts.poppins(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -383,11 +435,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
-
-                // Theme & Language toggles
                 Row(
                   children: [
-                    // Theme Toggle Icon
                     InkWell(
                       onTap: () {
                         Provider.of<AppConfigProvider>(context, listen: false)
@@ -406,8 +455,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(width: 4),
-
-                    // Language Toggle Badge
                     InkWell(
                       onTap: () {
                         Provider.of<AppConfigProvider>(context, listen: false)
@@ -459,10 +506,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     : (isDark ? AppColors.darkInputs : AppColors.white);
                 final tabBorder = isSelected
                     ? primaryColor
-                    : (isDark ? AppColors.darkStroke : const Color(0xFFE5E9F2));
+                    : (isDark
+                        ? AppColors.darkStroke
+                        : const Color(0xFFE5E9F2));
                 final tabContentColor = isSelected
                     ? AppColors.white
-                    : (isDark ? AppColors.darkSecText : AppColors.lightMainText);
+                    : (isDark
+                        ? AppColors.darkSecText
+                        : AppColors.lightMainText);
 
                 return InkWell(
                   onTap: () {
@@ -510,9 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        const SliverToBoxAdapter(
-          child: SizedBox(height: 20),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
         // 3. Event Cards List
         if (eventsToShow.isEmpty)
@@ -539,20 +588,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   final event = eventsToShow[index];
                   return EventCard(
                     event: event,
-                    onFavoriteToggle: () => _toggleFavorite(event),
+                    onFavoriteToggle: () => _toggleFavorite(event, userId),
                     onTap: () async {
-                      final res = await Navigator.pushNamed(
+                      await Navigator.pushNamed(
                         context,
                         AppRoutes.eventDetails,
                         arguments: event,
                       );
-                      if (res == 'deleted') {
-                        setState(() {
-                          _events.removeWhere((e) => e.id == event.id);
-                        });
-                      } else {
-                        setState(() {});
-                      }
+                      // Firestore Stream يحدث الـ UI تلقائياً — لا حاجة لـ setState
                     },
                   );
                 },
@@ -561,9 +604,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-        const SliverToBoxAdapter(
-          child: SizedBox(height: 80),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 80)),
       ],
     );
   }
@@ -573,8 +614,10 @@ class _HomeScreenState extends State<HomeScreen> {
     bool isDark,
     String lang,
     Color primaryColor,
+    String userId,
+    List<EventModel> events,
   ) {
-    final favorites = _favoriteEvents;
+    final favorites = _getFavoriteEvents(events);
     final titleColor = isDark ? AppColors.white : AppColors.lightMainText;
     final subtitleColor =
         isDark ? AppColors.darkSecText : AppColors.lightSecText;
@@ -621,20 +664,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   final event = favorites[index];
                   return EventCard(
                     event: event,
-                    onFavoriteToggle: () => _toggleFavorite(event),
+                    onFavoriteToggle: () => _toggleFavorite(event, userId),
                     onTap: () async {
-                      final res = await Navigator.pushNamed(
+                      await Navigator.pushNamed(
                         context,
                         AppRoutes.eventDetails,
                         arguments: event,
                       );
-                      if (res == 'deleted') {
-                        setState(() {
-                          _events.removeWhere((e) => e.id == event.id);
-                        });
-                      } else {
-                        setState(() {});
-                      }
                     },
                   );
                 },
@@ -651,6 +687,8 @@ class _HomeScreenState extends State<HomeScreen> {
     bool isDark,
     String lang,
     Color primaryColor,
+    String userName,
+    String userEmail,
   ) {
     final titleColor = isDark ? AppColors.white : AppColors.lightMainText;
     final subtitleColor =
@@ -666,14 +704,12 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const SizedBox(height: 16),
 
-          // 1. Profile Avatar (ROUTE Logo)
+          // 1. Profile Avatar
           Center(
             child: Container(
               width: 110,
               height: 110,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-              ),
+              decoration: const BoxDecoration(shape: BoxShape.circle),
               clipBehavior: Clip.antiAlias,
               child: Image.asset(
                 AppAssets.profilePic,
@@ -681,12 +717,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 errorBuilder: (context, error, stackTrace) {
                   return Container(
                     color: primaryColor,
-                    child: const Center(
+                    child: Center(
                       child: Text(
-                        'ROUTE',
-                        style: TextStyle(
+                        userName.isNotEmpty
+                            ? userName[0].toUpperCase()
+                            : 'U',
+                        style: const TextStyle(
                           color: AppColors.white,
-                          fontSize: 20,
+                          fontSize: 36,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -699,9 +737,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          // 2. User Name
+          // 2. User Name from Firebase
           Text(
-            'John Safwat',
+            userName,
             style: GoogleFonts.poppins(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -711,9 +749,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 4),
 
-          // 3. User Email
+          // 3. User Email from Firebase
           Text(
-            'johnsafwat.route@gmail.com',
+            userEmail,
             style: GoogleFonts.poppins(
               fontSize: 14,
               fontWeight: FontWeight.w400,
@@ -767,7 +805,8 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
               decoration: BoxDecoration(
                 color: itemBg,
                 borderRadius: BorderRadius.circular(16),
@@ -803,7 +842,8 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
               decoration: BoxDecoration(
                 color: itemBg,
                 borderRadius: BorderRadius.circular(16),

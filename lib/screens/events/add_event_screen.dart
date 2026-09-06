@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
+import '../../core/providers/events_provider.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_strings.dart';
 import '../../core/widgets/custom_button.dart';
 import '../../core/widgets/custom_text_field.dart';
+import '../home/models/event_model.dart';
 
 class EventCategoryData {
   final String key;
@@ -37,7 +40,6 @@ class _AddEventScreenState extends State<AddEventScreen> {
   int _selectedCategoryIndex = 0;
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
-  bool _isLoading = false;
 
   final List<EventCategoryData> _categories = const [
     EventCategoryData(
@@ -114,60 +116,85 @@ class _AddEventScreenState extends State<AddEventScreen> {
     return time.format(context);
   }
 
-  void _onAddEvent(String lang) {
-    if (_formKey.currentState?.validate() ?? false) {
-      if (_selectedDate == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              lang == 'ar'
-                  ? 'يرجى اختيار تاريخ الفعالية'
-                  : 'Please choose event date',
-            ),
-          ),
-        );
-        return;
-      }
-      if (_selectedTime == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              lang == 'ar'
-                  ? 'يرجى اختيار وقت الفعالية'
-                  : 'Please choose event time',
-            ),
-          ),
-        );
-        return;
-      }
+  Future<void> _onAddEvent(String lang) async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-      setState(() {
-        _isLoading = true;
-      });
+    if (_selectedDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            lang == 'ar'
+                ? 'يرجى اختيار تاريخ الفعالية'
+                : 'Please choose event date',
+          ),
+        ),
+      );
+      return;
+    }
+    if (_selectedTime == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            lang == 'ar'
+                ? 'يرجى اختيار وقت الفعالية'
+                : 'Please choose event time',
+          ),
+        ),
+      );
+      return;
+    }
 
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                lang == 'ar'
-                    ? 'تمت إضافة الفعالية بنجاح'
-                    : 'Event added successfully',
-              ),
-            ),
-          );
-          Navigator.pop(context);
-        }
-      });
+    final userId =
+        Provider.of<AuthProvider>(context, listen: false).firebaseUser?.uid;
+    if (userId == null) return;
+
+    final selectedCategory = _categories[_selectedCategoryIndex];
+    final event = EventModel(
+      id: '', // Firestore will auto-generate
+      title: _titleController.text.trim(),
+      categoryKey: selectedCategory.key,
+      date: _formatDate(_selectedDate!),
+      time: _formatTime(_selectedTime!, context),
+      description: _descriptionController.text.trim(),
+      imageLight: selectedCategory.imageLight,
+      imageDark: selectedCategory.imageDark,
+    );
+
+    final eventsProvider =
+        Provider.of<EventsProvider>(context, listen: false);
+    final success = await eventsProvider.addEvent(
+      userId: userId,
+      event: event,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            lang == 'ar'
+                ? 'تمت إضافة الفعالية بنجاح'
+                : 'Event added successfully',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(eventsProvider.errorMessage ?? 'حدث خطأ'),
+          backgroundColor: AppColors.lightRed,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final configProvider = Provider.of<AppConfigProvider>(context);
+    final eventsProvider = Provider.of<EventsProvider>(context);
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
 
@@ -195,7 +222,6 @@ class _AddEventScreenState extends State<AddEventScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Back Button
                     InkWell(
                       onTap: () => Navigator.pop(context),
                       borderRadius: BorderRadius.circular(10),
@@ -213,8 +239,6 @@ class _AddEventScreenState extends State<AddEventScreen> {
                         ),
                       ),
                     ),
-
-                    // Centered Title
                     Text(
                       AppStrings.get('addEvent', lang),
                       style: GoogleFonts.poppins(
@@ -223,8 +247,6 @@ class _AddEventScreenState extends State<AddEventScreen> {
                         color: titleColor,
                       ),
                     ),
-
-                    // Spacer
                     const SizedBox(width: 38, height: 38),
                   ],
                 ),
@@ -490,7 +512,7 @@ class _AddEventScreenState extends State<AddEventScreen> {
                 CustomButton(
                   text: AppStrings.get('addEvent', lang),
                   onPressed: () => _onAddEvent(lang),
-                  isLoading: _isLoading,
+                  isLoading: eventsProvider.isLoading,
                   height: 54,
                   borderRadius: 16,
                   backgroundColor: primaryColor,

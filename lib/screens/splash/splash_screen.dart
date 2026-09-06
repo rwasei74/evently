@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../core/utils/app_assets.dart';
 import '../../core/utils/app_routes.dart';
@@ -41,9 +42,20 @@ class _SplashScreenState extends State<SplashScreen>
 
     _timer = Timer(const Duration(seconds: 2), () {
       if (mounted) {
-        Navigator.pushReplacementNamed(context, AppRoutes.personalize);
+        _navigateBasedOnAuthState();
       }
     });
+  }
+
+  void _navigateBasedOnAuthState() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      // اليوزر مسجل دخوله → روح الهوم مباشرة
+      Navigator.pushReplacementNamed(context, AppRoutes.home);
+    } else {
+      // اليوزر مش مسجل → روح الـ personalize
+      Navigator.pushReplacementNamed(context, AppRoutes.personalize);
+    }
   }
 
   @override

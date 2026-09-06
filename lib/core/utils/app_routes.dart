@@ -37,7 +37,9 @@ abstract class AppRoutes {
           if (event is EventModel) {
             return EventDetailsScreen(event: event);
           }
-          return EventDetailsScreen(event: EventModel.getSampleEvents().first);
+          // لو ما في event مرّر → ارجع للخلف
+          Navigator.of(context).pop();
+          return const SizedBox.shrink();
         },
         editEvent: (context) => const EditEventScreen(),
       };

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/providers/app_config_provider.dart';
+import '../../core/providers/auth_provider.dart';
+import '../../core/providers/events_provider.dart';
 import '../../core/utils/app_colors.dart';
 import '../../core/utils/app_routes.dart';
 import '../../core/utils/app_strings.dart';
@@ -85,9 +87,33 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 ),
                 elevation: 0,
               ),
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(ctx); // Close dialog
-                Navigator.pop(context, 'deleted'); // Close details screen
+                
+                final userId = Provider.of<AuthProvider>(context, listen: false).firebaseUser?.uid;
+                if (userId != null) {
+                  final eventsProvider = Provider.of<EventsProvider>(context, listen: false);
+                  final success = await eventsProvider.deleteEvent(userId: userId, eventId: _currentEvent.id);
+                  
+                  if (mounted) {
+                    if (success) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(lang == 'ar' ? 'تم حذف الفعالية بنجاح' : 'Event deleted successfully'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                      Navigator.pop(context); // Close details screen
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(eventsProvider.errorMessage ?? 'حدث خطأ'),
+                          backgroundColor: AppColors.lightRed,
+                        ),
+                      );
+                    }
+                  }
+                }
               },
               child: Text(
                 AppStrings.get('delete', lang),
