@@ -212,6 +212,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _seedEventsForCurrentUser(String userId) async {
+    final eventsProvider = Provider.of<EventsProvider>(context, listen: false);
+    final dummyEvents = [
+      EventModel(id: '', title: 'اجتماع الفريق السنوي', categoryKey: 'meeting', date: '12/10/2026', time: '10:00 AM', description: 'اجتماع دوري لمناقشة خطة العمل وأداء التطبيق وتوزيع المهام.', imageLight: AppAssets.meetingLight, imageDark: AppAssets.meetingDark, isFavorite: true),
+      EventModel(id: '', title: 'نادي الكتاب والقراءة', categoryKey: 'bookClub', date: '15/10/2026', time: '04:00 PM', description: 'جلسة نقاشية حول الروايات الأدبية وتطوير الذات.', imageLight: AppAssets.bookClubLight, imageDark: AppAssets.bookClubDark, isFavorite: false),
+      EventModel(id: '', title: 'مباراة كرة قدم وتحدي', categoryKey: 'sport', date: '18/10/2026', time: '07:30 PM', description: 'مباراة ودية في الملعب الرياضي مع الأصدقاء.', imageLight: AppAssets.sportLight, imageDark: AppAssets.sportDark, isFavorite: true),
+      EventModel(id: '', title: 'معرض الفنون الحديثة', categoryKey: 'exhibition', date: '20/10/2026', time: '05:00 PM', description: 'زيارة المعرض الفني السنوي لمشاهدة اللوحات والأعمال الفنية المعاصرة.', imageLight: AppAssets.exhibitionLight, imageDark: AppAssets.exhibitionDark, isFavorite: false),
+      EventModel(id: '', title: 'حفلة عيد ميلاد', categoryKey: 'birthday', date: '25/10/2026', time: '08:00 PM', description: 'الاحتفال بعيد ميلاد وتقديم الهدايا وقضاء وقت ممتع.', imageLight: AppAssets.birthdayLight, imageDark: AppAssets.birthdayDark, isFavorite: true),
+    ];
+
+    for (var ev in dummyEvents) {
+      await eventsProvider.addEvent(userId: userId, event: ev);
+    }
+  }
+
   bool _dataInjected = false;
 
   @override
@@ -219,31 +234,24 @@ class _HomeScreenState extends State<HomeScreen> {
     final configProvider = Provider.of<AppConfigProvider>(context);
     final authProvider = Provider.of<AuthProvider>(context);
     
-    // --- كود حقن البيانات الصامت (يعمل مرة واحدة فقط وبدون أي أزرار) ---
-    if (!_dataInjected) {
+    // حقن البيانات تلقائياً للمستخدم إذا كان حسابه جديداً / فارغاً
+    if (!_dataInjected && authProvider.firebaseUser?.uid != null) {
       _dataInjected = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final userId = authProvider.firebaseUser?.uid;
-        if (userId != null) {
-          final eventsProvider = Provider.of<EventsProvider>(context, listen: false);
-          // نفحص لو الحساب فاضي، نعبي له البيانات فوراً
-          final snapshot = await FirebaseFirestore.instance.collection('users').doc(userId).collection('events').limit(1).get();
+        final userId = authProvider.firebaseUser!.uid;
+        try {
+          final snapshot = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .collection('events')
+              .limit(1)
+              .get();
           if (snapshot.docs.isEmpty) {
-            final dummyEvents = [
-              EventModel(id: '', title: 'اجتماع الفريق', categoryKey: 'meeting', date: '12/10/2026', time: '10:00 AM', description: 'اجتماع دوري لمناقشة أداء التطبيق.', imageLight: AppAssets.meetingLight, imageDark: AppAssets.meetingDark, isFavorite: true),
-              EventModel(id: '', title: 'نادي الكتاب', categoryKey: 'bookClub', date: '15/10/2026', time: '04:00 PM', description: 'مناقشة الرواية الجديدة لهذا الشهر.', imageLight: AppAssets.bookClubLight, imageDark: AppAssets.bookClubDark),
-              EventModel(id: '', title: 'مباراة كرة قدم', categoryKey: 'sport', date: '18/10/2026', time: '07:30 PM', description: 'مباراة تحدي مع الأصدقاء في الملعب الخماسي.', imageLight: AppAssets.sportLight, imageDark: AppAssets.sportDark, isFavorite: true),
-              EventModel(id: '', title: 'معرض فني', categoryKey: 'exhibition', date: '20/10/2026', time: '05:00 PM', description: 'زيارة المعرض الفني السنوي للوحات الكلاسيكية.', imageLight: AppAssets.exhibitionLight, imageDark: AppAssets.exhibitionDark),
-              EventModel(id: '', title: 'حفلة عيد ميلاد', categoryKey: 'birthday', date: '25/10/2026', time: '08:00 PM', description: 'حفلة عيد ميلاد صديقي المفضل.', imageLight: AppAssets.birthdayLight, imageDark: AppAssets.birthdayDark),
-            ];
-            for (var ev in dummyEvents) {
-              eventsProvider.addEvent(userId: userId, event: ev);
-            }
+            await _seedEventsForCurrentUser(userId);
           }
-        }
+        } catch (_) {}
       });
     }
-    // ----------------------------------------------------------------
 
     final isDark = configProvider.isDarkMode;
     final lang = configProvider.locale.languageCode;
@@ -569,12 +577,34 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.only(top: 60),
               child: Center(
-                child: Text(
-                  lang == 'ar' ? 'لا توجد فعاليات' : 'No events found',
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    color: subtitleColor,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      lang == 'ar' ? 'لا توجد فعاليات' : 'No events found',
+                      style: GoogleFonts.poppins(
+                        fontSize: 16,
+                        color: subtitleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryColor,
+                        foregroundColor: AppColors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      ),
+                      onPressed: () => _seedEventsForCurrentUser(userId),
+                      icon: const Icon(Icons.add_circle_outline, size: 20),
+                      label: Text(
+                        lang == 'ar' ? 'إضافة فعاليات تجريبية' : 'Add Sample Events',
+                        style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
