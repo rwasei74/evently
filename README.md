@@ -6,7 +6,31 @@
 
 ---
 
-## 📸 Overview & Features
+## 📱 App Screenshots & Visual Overview
+
+<p align="center">
+  <img src="docs/screenshots/01_onboarding.png" width="18%" alt="Onboarding / Personalization Screen" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/02_login.png" width="18%" alt="Login Screen" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/03_home.png" width="18%" alt="Home Screen" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/04_favorites.png" width="18%" alt="Favorites Screen" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/05_profile.png" width="18%" alt="Profile & Settings Screen" />
+</p>
+
+| # | Screen | Description |
+|---|---|---|
+| **1** | **Personalize Your Experience (Onboarding)** | Enables the user to choose their preferred **Language** (English / العربية) and **Theme** (Light / Dark Mode) right from the first launch before proceeding. |
+| **2** | **Authentication (Login)** | Secure user sign-in using Firebase Authentication with email & password, password visibility toggle, forget password recovery, and sign-up redirection. |
+| **3** | **Home & Categorized Feed** | Displays personalized user greeting, quick theme/language toggle in the app bar, categories filter bar (All, Sport, Birthday, etc.), and real-time list of events with dynamic illustrations. |
+| **4** | **Favorites Feed** | Dedicated tab showcasing all events marked as favorite by the user with real-time sync and one-tap heart toggle. |
+| **5** | **Profile & Settings** | Shows the logged-in user profile header with Route avatar, email details, and controls to toggle Dark Mode, switch application language, or securely log out. |
+
+---
+
+## ✨ Features
 
 - 🔐 **Authentication & Authorization**:
   - Secure email & password Sign Up and Login with **Firebase Authentication**.
